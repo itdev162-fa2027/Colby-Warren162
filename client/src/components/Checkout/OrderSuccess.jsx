@@ -1,51 +1,46 @@
 import { useState, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { getOrderById } from "../../services/api";
+import { getOrderBySessionId } from "../../services/api";
 import "./OrderSuccess.css";
 
-function OrderSuccess() {
+function OrderSuccess({ clearCart }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const orderId = searchParams.get("orderId");
-
   const [order, setOrder] = useState(null);
-  const [loadedOrderId, setLoadedOrderId] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const loading = Boolean(orderId && loadedOrderId !== orderId);
-
   useEffect(() => {
-    if (!orderId) return;
+    const sessionId = searchParams.get("session_id");
 
-    let ignore = false;
+    if (!sessionId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setError("No session ID found");
+      setLoading(false);
+      return;
+    }
 
     const fetchOrder = async () => {
       try {
-        const orderData = await getOrderById(orderId);
+        setLoading(true);
+        const orderData = await getOrderBySessionId(sessionId);
+        setOrder(orderData);
 
-        if (!ignore) {
-          setOrder(orderData);
-          setError(null);
+        // Empty the cart once Stripe reports the order paid
+        if (orderData.status === 1) {
+          clearCart();
         }
+        setError(null);
       } catch (err) {
-        if (!ignore) {
-          setOrder(null);
-          setError("Failed to load order details. Please contact support.");
-          console.error(err);
-        }
+        setError("Failed to load order details. Please contact support.");
+        console.error(err);
       } finally {
-        if (!ignore) {
-          setLoadedOrderId(orderId);
-        }
+        setLoading(false);
       }
     };
 
     fetchOrder();
-
-    return () => {
-      ignore = true;
-    };
-  }, [orderId]);
+  }, [searchParams, clearCart]);
 
   if (loading) {
     return (
@@ -55,12 +50,12 @@ function OrderSuccess() {
     );
   }
 
-  if (!orderId || error || !order) {
+  if (error || !order) {
     return (
       <div className="order-success-container">
         <div className="error-state">
           <h2>Unable to Load Order</h2>
-          <p>{!orderId ? "No order ID found" : error || "Order not found"}</p>
+          <p>{error || "Order not found"}</p>
           <button onClick={() => navigate("/")} className="home-button">
             Return to Home
           </button>
